@@ -9,7 +9,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Semi+Condensed:wght@600;700&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="lib/jspdf.umd.min.js"></script>
+<script>window.jspdf||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"><\/script>')</script>
 <style>
 :root{--bg:#e9ecee;--card:#fff;--ink:#14181c;--mut:#5a656e;--line:#c5cbd0;--fld:#f4f6f7;--acc:#f2b705;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1215;--card:#1a1f24;--ink:#eef1f3;--mut:#9aa5ae;--line:#38414a;--fld:#11151a}}
@@ -62,7 +63,12 @@ button{font:600 16px Barlow,system-ui,sans-serif;min-height:46px;padding:0 16px;
 #skfs .hh{padding:calc(10px + env(safe-area-inset-top,0px)) 12px 8px;margin:0}
 #skfs-body{flex:1;overflow:auto;padding:0 12px calc(12px + env(safe-area-inset-bottom,0px))}
 #pv .hh{padding:calc(10px + env(safe-area-inset-top,0px)) 12px 8px;margin:0}
-#pv iframe{flex:1;width:100%;border:0;background:#fff}
+#pvb{flex:1;overflow:auto;background:#6b7278;padding:4px 0 calc(16px + env(safe-area-inset-bottom,0px));-webkit-overflow-scrolling:touch}
+.pvp{background:#fff;margin:8px auto;box-shadow:0 1px 6px rgba(0,0,0,.45)}
+.pvp canvas{display:block;width:100%;height:100%}
+#pv .tools{margin:0;padding:0 12px 8px}
+#pv .tools button{min-height:40px;padding:0 14px}
+#pvmsg{color:#fff;text-align:center;padding:24px 12px}
 .screen.hide{display:none}
 .companyCard{display:flex;gap:10px;align-items:center}
 .companyCard img{width:52px;height:52px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:6px}
@@ -388,7 +394,8 @@ sec('Signature',pad('sg',600,200,[]));
 const num=s=>parseFloat(String(s).replace(',','.')),K$=k=>$('[data-k='+k+']');
 function upd(){{const need=K$('primC').value?3:K$('primB').value?2:1;if(need>nPrim)setPrim(need)}syncAttached();const t=num(K$('totW').value),vm=num(K$('patA').value)*num(K$('patB').value)*num(K$('holes').value)*num(K$('depth').value);K$('volume').value=vm>0?String(Math.round(vm*10)/10):'';K$('pf').value=t>0&&vm>0?(t/vm).toFixed(2):'';K$('ref').closest('label').classList.toggle('hide',!K$('ref').value);[['material','matOther'],['initSys','initOther']].forEach(([a,c])=>K$(c).closest('label').classList.toggle('hide',K$(a).value!='Other'))}
 const collect=()=>{const v={};document.querySelectorAll('[data-k]').forEach(e=>v[e.dataset.k]=e.type=='checkbox'?e.checked:e.value);return v};
-function save(){try{const v=collect();v._sk=pads.sk.c.toDataURL();v._skObjs=JSON.stringify(SK.objs);v._sg=pads.sg.c.toDataURL();localStorage.setItem(K,JSON.stringify(v))}catch(e){}}
+let saveWarned=0;
+function save(){try{const v=collect();v._sk=pads.sk.c.toDataURL();v._skObjs=JSON.stringify(SK.objs);v._sg=pads.sg.c.toDataURL();localStorage.setItem(K,JSON.stringify(v));saveWarned=0}catch(e){if(!saveWarned){saveWarned=1;toast('Warning: auto-save failed (storage full?). Tap "Save draft" to keep your work.')}}}
 function reset(){document.querySelectorAll('[data-k]').forEach(e=>e.type=='checkbox'?e.checked=false:e.value='');setPrim(1);pads.sk.clr();pads.sg.clr();try{localStorage.removeItem(K)}catch(e){}upd();scrollTo(0,0)}
 $('#form').addEventListener('input',()=>{upd();later()});
 try{const v=JSON.parse(localStorage.getItem(K)||'null');if(v){document.querySelectorAll('[data-k]').forEach(e=>{const x=v[e.dataset.k];if(x!==undefined)e.type=='checkbox'?e.checked=x:e.value=x});
@@ -399,6 +406,7 @@ upd();
 /* ---------- PDF: main Blast Report (layout follows Blast_Repport.xlsx, dynamic company logo) ---------- */
 const imgFmt=u=>(u&&u.startsWith('data:image/png'))?'PNG':'JPEG';
 function build(v){
+ if(!window.jspdf)throw new Error("PDF library not loaded. Connect to the internet once, reload the app and try again.");
  const d=new window.jspdf.jsPDF({unit:'mm',format:'letter',encryption:{ownerPassword:(self.crypto&&crypto.randomUUID?crypto.randomUUID():String(Math.random())),userPermissions:['print']}}),X0=10.3,X1=206;
  const F=(s,b)=>d.setFont('helvetica',b?'bold':'normal').setFontSize(s).setTextColor(0);
  const T=(t,x,y,o)=>d.text(String(t??''),x,y,o);
@@ -542,12 +550,59 @@ const dbp=new Promise((ok,no)=>{const need=['reports','companies','projects','dr
  const open=v=>{const r=v?indexedDB.open('blast',v):indexedDB.open('blast'); // no fixed version: works with whatever version already exists in this browser
   r.onupgradeneeded=()=>{const d=r.result;need.forEach(n=>{if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:'id'})})};
   r.onsuccess=()=>{const d=r.result;if(need.every(n=>d.objectStoreNames.contains(n)))return ok(d);const nv=d.version+1;d.close();open(nv)};
+  r.onblocked=()=>toast('Close other Blast Report tabs/windows to finish updating storage');
   r.onerror=()=>no(r.error)};
  open()});
 const tx=async(store,mode,f)=>{const d=await dbp;return new Promise((ok,no)=>{const t=d.transaction(store,mode),q=f(t.objectStore(store));t.oncomplete=()=>ok(q.result);t.onerror=()=>no(t.error)})};
 async function out(b,n){const f=new File([b],n,{type:'application/pdf'});
  try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e&&e.name=='AbortError')return}
  const a=el('a',{href:URL.createObjectURL(b),download:n});document.body.append(a);a.click();a.remove()}
+
+/* ---------- In-app PDF viewer (pdf.js, lazy-loaded; local copy first, CDN fallback) ---------- */
+const PV=el('div',{id:'pv',class:'hide'});document.body.append(PV);
+let pvDoc=null,pvBlob=null,pvName='',pvZoom=1,pvTok=0,pvIO=null,pvPages=[];
+const PJ='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+async function getPdfjs(){
+ if(window.pdfjsLib&&pdfjsLib.GlobalWorkerOptions.workerSrc)return pdfjsLib;
+ const ld=u=>new Promise((ok,no)=>{const x=document.createElement('script');x.src=u;x.onload=ok;x.onerror=()=>no(new Error('load '+u));document.head.append(x)});
+ let local=true;
+ if(!window.pdfjsLib){try{await ld('lib/pdf.min.js')}catch(e){local=false;await ld(PJ+'pdf.min.js')}}
+ let w='lib/pdf.worker.min.js';
+ if(!local){const r=await fetch(PJ+'pdf.worker.min.js');if(!r.ok)throw new Error('worker');w=URL.createObjectURL(await r.blob())} /* workers must be same-origin: use a blob URL */
+ pdfjsLib.GlobalWorkerOptions.workerSrc=w;return pdfjsLib}
+function pvClose(){pvTok++;if(pvIO){pvIO.disconnect();pvIO=null}pvPages.forEach(p=>p.task&&p.task.cancel());pvPages=[];if(pvDoc){pvDoc.destroy();pvDoc=null}pvBlob=null;PV.classList.add('hide');PV.replaceChildren()}
+async function pvRender(){
+ const tok=++pvTok,body=$('#pvb');if(!body||!pvDoc)return;
+ const keep=body.scrollHeight?body.scrollTop/body.scrollHeight:0;
+ if(pvIO){pvIO.disconnect();pvIO=null}pvPages.forEach(p=>p.task&&p.task.cancel());pvPages=[];body.replaceChildren();
+ const w=Math.min(body.clientWidth-16,900)*pvZoom,dpr=Math.min(window.devicePixelRatio||1,2);
+ for(let i=1;i<=pvDoc.numPages;i++){
+  const pg=await pvDoc.getPage(i);if(tok!=pvTok)return;
+  const v1=pg.getViewport({scale:1}),sc=w/v1.width,box=el('div',{class:'pvp'});
+  box.style.width=w+'px';box.style.height=(v1.height*sc)+'px';box.dataset.i=i-1;body.append(box);
+  pvPages.push({pg,box,vp:pg.getViewport({scale:sc*dpr}),on:false,task:null})}
+ body.scrollTop=keep*body.scrollHeight;
+ /* render only pages near the screen: keeps memory low on phones */
+ pvIO=new IntersectionObserver(es=>es.forEach(e=>{
+  const p=pvPages[+e.target.dataset.i];if(!p)return;
+  if(e.isIntersecting&&!p.on){p.on=true;const c=document.createElement('canvas');c.width=p.vp.width;c.height=p.vp.height;p.box.append(c);
+   p.task=p.pg.render({canvasContext:c.getContext('2d'),viewport:p.vp});p.task.promise.catch(()=>{})}
+  else if(!e.isIntersecting&&p.on){p.on=false;if(p.task)p.task.cancel();p.box.replaceChildren()}}),{root:body,rootMargin:'100% 0px'});
+ pvPages.forEach(p=>pvIO.observe(p.box))}
+async function viewPDF(blob,name){
+ const zoom=d=>{const z=Math.max(1,Math.min(3,pvZoom+d));if(z!=pvZoom){pvZoom=z;pvRender()}};
+ pvBlob=blob;pvName=name;pvZoom=1;
+ PV.replaceChildren(
+  el('div',{class:'hh'},el('h2',{},name.length>34?name.slice(0,31)+'...':name),btn('Close',pvClose)),
+  el('div',{class:'tools'},btn('−',()=>zoom(-.5)),btn('+',()=>zoom(.5)),btn('Share / save',()=>out(pvBlob,pvName))),
+  el('div',{id:'pvb'},el('p',{id:'pvmsg'},'Loading preview...')));
+ PV.classList.remove('hide');
+ try{
+  const lib=await getPdfjs();
+  const doc=await lib.getDocument({data:new Uint8Array(await blob.arrayBuffer())}).promise;
+  if(PV.classList.contains('hide')){doc.destroy();return}
+  pvDoc=doc;await pvRender()
+ }catch(e){pvClose();toast('In-app viewer unavailable (needs internet once). Opening in another app.');await out(blob,name)}}
 
 /* ---------- History ---------- */
 const H=el('div',{id:'hist',class:'hide'});document.body.append(H);
@@ -563,8 +618,8 @@ async function previewPDF(){
   stampPreview(doc);
   const blob=doc.output('blob');
   const nm=('PREVIEW_'+(v.date||'nodate')+(v.blastNo?'_'+v.blastNo:'')+'.pdf').replace(/[^\w.-]+/g,'_');
-  toast('Opening preview — nothing is saved yet');
-  await out(blob,nm)
+  toast('Preview — nothing is saved yet');
+  await viewPDF(blob,nm)
  }catch(e){toast('Error: '+(e&&e.message||e))}}
 
 const chkf=el('input',{type:'file',accept:'application/pdf',class:'hide'});document.body.append(chkf);
@@ -577,7 +632,7 @@ async function showHist(){
   ...all.map(r=>{const c=el('section',{class:'sec'},el('h2',{},(r.blastNo?'Blast #'+r.blastNo+' · ':'')+(r.date||'no date')),
    el('p',{class:'hint'},(r.company?r.company+' · ':'')+(r.project||'')+' · '+r.id+' · '+r.created.slice(0,16).replace('T',' ')+' UTC'+(r.ref?' · correction of '+r.ref:'')),el('p',{class:'hint hash'},'SHA-256 '+r.hash));
    const t=el('div',{class:'tools'});
-   t.append(btn('Open / share',()=>out(r.pdf,r.name)),btn('Verify',async()=>toast(await sha(r.pdf)==r.hash?'Verified: file matches its stored fingerprint':'WARNING: file does not match its fingerprint')),
+   t.append(btn('View',()=>viewPDF(r.pdf,r.name)),btn('Share',()=>out(r.pdf,r.name)),btn('Verify',async()=>toast(await sha(r.pdf)==r.hash?'Verified: file matches its stored fingerprint':'WARNING: file does not match its fingerprint')),
     btn('Correct',()=>{fullReset();showScreen('scr-setup');/* company/project must be re-picked for the correction */K$('ref').value=r.id+' (Blast #'+(r.blastNo||'-')+', '+(r.date||'-')+')';upd();later();H.classList.add('hide');toast('New report linked to '+r.id+' as a correction. Review every field.')}));
    c.append(t);return c}));
  H.classList.remove('hide');H.scrollTo(0,0)}
@@ -850,10 +905,10 @@ let fin=0;$('#go').onclick=async function(){
   await tx('reports','readwrite',s=>s.add({id:v._id,created:v._created,date:v.date,blastNo:v.blastNo,project:v.project,company:ST.company?ST.company.name:'',ref:v.ref,name:nm,hash,pdf:blob,data:v}));
   if(ST.project){const n=parseInt(String(v.blastNo).replace(/[^\d]/g,''),10);if(!isNaN(n)&&n>(ST.project.counter||0)){ST.project.counter=n;await tx('projects','readwrite',s=>s.put(ST.project))}}
   if(currentDraftId)await tx('drafts','readwrite',s=>s.delete(currentDraftId)).catch(()=>{});
-  const savedId=v._id;fullReset();toast('Saved to history: '+savedId);await out(blob,nm)
+  const savedId=v._id;fullReset();toast('Saved to history: '+savedId);await viewPDF(blob,nm)
  }catch(e){toast('Error: '+(e&&e.message||e))}};
 
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
-if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker'in navigator){const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)toast('New version installed. Close and reopen the app to use it.')});navigator.serviceWorker.register('sw.js').catch(()=>{})}
 seedIfEmpty().finally(()=>{showScreen('scr-setup');renderSetup()});
 </script></body></html>
